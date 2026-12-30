@@ -23,10 +23,10 @@
 <body>
 
   <!-- =========================================
-       TOP HEADER
+       TOP HEADER (SCROLLABLE & COMPACT ON MOBILE)
        ========================================= -->
   <header class="app-header">
-    <div class="header-inner">
+    <div class="header-inner no-scrollbar">
       <div class="header-left">
         <button id="btn-open-left" class="tb-btn" type="button" title="Библиотека и оглавление" aria-label="Библиотека и оглавление">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="15" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
@@ -41,29 +41,13 @@
 
       <button id="sync-badge" class="sync-badge" type="button" title="Статус сохранения и облака">
         <span id="sync-dot" class="sync-dot dot-amber"></span>
-        <span id="sync-label">Локально (Офлайн)</span>
+        <span id="sync-label">Локально</span>
       </button>
 
       <div class="header-right">
-        <div class="dropdown-wrap">
-          <button id="btn-theme" class="tb-btn" type="button" title="Тема оформления" aria-label="Тема оформления">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-          </button>
-          <div id="theme-menu" class="dropdown-menu hidden">
-            <button type="button" data-theme-set="amoled" class="theme-opt">
-              <span>Ночь OLED</span><span class="swatch swatch-amoled"></span>
-            </button>
-            <button type="button" data-theme-set="midnight" class="theme-opt">
-              <span>Полночь</span><span class="swatch swatch-midnight"></span>
-            </button>
-            <button type="button" data-theme-set="sepia" class="theme-opt">
-              <span>Сепия</span><span class="swatch swatch-sepia"></span>
-            </button>
-            <button type="button" data-theme-set="day" class="theme-opt">
-              <span>День</span><span class="swatch swatch-day"></span>
-            </button>
-          </div>
-        </div>
+        <button id="btn-theme" class="tb-btn" type="button" title="Тема оформления" aria-label="Тема оформления">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        </button>
 
         <button id="btn-focus" class="tb-btn" type="button" title="Режим Фокус (Esc для выхода)" aria-label="Режим Фокус">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
@@ -73,12 +57,28 @@
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
         </button>
 
-        <button id="btn-open-right" class="tb-btn" type="button" title="Заметки, снимки и экспорт" aria-label="Заметки, снимки и экспорт">
+        <button id="btn-open-right" class="tb-btn" type="button" title="Черновик, снимки и экспорт" aria-label="Черновик, снимки и экспорт">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
         </button>
       </div>
     </div>
   </header>
+
+  <!-- Fixed Theme Dropdown (never clipped by scrollable header) -->
+  <div id="theme-menu" class="theme-dropdown hidden">
+    <button type="button" data-theme-set="amoled" class="theme-opt">
+      <span>Ночь OLED</span><span class="swatch swatch-amoled"></span>
+    </button>
+    <button type="button" data-theme-set="midnight" class="theme-opt">
+      <span>Полночь</span><span class="swatch swatch-midnight"></span>
+    </button>
+    <button type="button" data-theme-set="sepia" class="theme-opt">
+      <span>Сепия</span><span class="swatch swatch-sepia"></span>
+    </button>
+    <button type="button" data-theme-set="day" class="theme-opt">
+      <span>День</span><span class="swatch swatch-day"></span>
+    </button>
+  </div>
 
   <!-- Exit Focus Mode Button -->
   <button id="focus-exit-btn" type="button" class="focus-exit-btn">
@@ -185,94 +185,90 @@
   </div>
 
   <!-- =========================================
-       FLOATING AUDIO BUTTON & PANEL
+       CUSTOM MUSIC: FLOATING BUTTON, MINI PLAYER & PLAYLIST PANEL
        ========================================= -->
-  <button id="floating-audio-btn" type="button" class="floating-audio-btn" title="Музыка и атмосфера" aria-label="Музыка и атмосфера">
+  <audio id="audio-player" class="hidden"></audio>
+
+  <!-- Floating Music Button (shown when playlist is empty or mini-player is collapsed) -->
+  <button id="floating-audio-btn" type="button" class="floating-audio-btn" title="Моя музыка" aria-label="Моя музыка">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
   </button>
 
+  <!-- Persistent Mini Player Bar -->
+  <div id="mini-player" class="mini-player hidden">
+    <div class="mini-seek-wrap">
+      <input type="range" id="mini-seek" class="mini-seek" min="0" max="100" value="0" step="0.1" aria-label="Перемотка трека">
+    </div>
+    <div class="mini-player-row">
+      <button type="button" id="btn-mini-info" class="mini-info" title="Открыть плейлист">
+        <span class="mini-note-icon">♪</span>
+        <span class="mini-text-col">
+          <span id="mini-track-title" class="mini-track-title">Нет треков</span>
+          <span id="mini-track-time" class="mini-track-time">0:00 / 0:00</span>
+        </span>
+      </button>
+
+      <div class="mini-controls">
+        <button type="button" id="btn-mini-prev" class="mini-btn" title="Предыдущий трек" aria-label="Предыдущий трек">⏮</button>
+        <button type="button" id="btn-mini-play" class="mini-btn mini-btn-play" title="Воспроизвести / Пауза" aria-label="Воспроизвести или пауза">▶</button>
+        <button type="button" id="btn-mini-next" class="mini-btn" title="Следующий трек" aria-label="Следующий трек">⏭</button>
+        <button type="button" id="btn-mini-repeat" class="mini-btn mini-btn-repeat active" title="Повтор всего списка" aria-label="Режим повтора">🔁</button>
+        <button type="button" id="btn-mini-playlist" class="mini-btn" title="Открыть список треков" aria-label="Открыть плейлист">☰</button>
+        <button type="button" id="btn-mini-collapse" class="mini-btn" title="Свернуть плеер" aria-label="Свернуть плеер">▾</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full Music / Playlist Panel -->
   <div id="audio-panel" class="audio-panel hidden">
     <div class="panel-header">
-      <h3 class="panel-title">Атмосфера и музыка (офлайн)</h3>
+      <h3 class="panel-title">Моя музыка</h3>
       <button type="button" id="btn-close-audio" class="icon-close">✕</button>
     </div>
 
-    <!-- Ambient Soundscapes -->
-    <div class="section-block">
-      <div class="section-label">Шумы природы</div>
-      <div class="slider-stack">
-        <div class="slider-item">
-          <div class="slider-row"><span>Белый шум</span><span id="val-white" class="text-muted">0%</span></div>
-          <input type="range" id="vol-white" min="0" max="100" value="0">
-        </div>
-        <div class="slider-item">
-          <div class="slider-row"><span>Дождь</span><span id="val-rain" class="text-muted">0%</span></div>
-          <input type="range" id="vol-rain" min="0" max="100" value="0">
-        </div>
-        <div class="slider-item">
-          <div class="slider-row"><span>Ночной ветер</span><span id="val-wind" class="text-muted">0%</span></div>
-          <input type="range" id="vol-wind" min="0" max="100" value="0">
-        </div>
-        <div class="slider-item">
-          <div class="slider-row"><span>Камин</span><span id="val-fire" class="text-muted">0%</span></div>
-          <input type="range" id="vol-fire" min="0" max="100" value="0">
-        </div>
+    <!-- Upload Own Tracks -->
+    <label class="file-drop">
+      <span>+ Загрузить свои треки (MP3 / WAV / OGG / M4A)</span>
+      <input type="file" id="local-audio-input" accept="audio/*" multiple class="hidden">
+    </label>
+
+    <!-- Active Track Controls -->
+    <div id="panel-player-box" class="panel-player-box hidden">
+      <div class="panel-now-playing">
+        <div id="panel-track-title" class="panel-track-title truncate">—</div>
+        <div id="panel-track-time" class="panel-track-time">0:00 / 0:00</div>
+      </div>
+
+      <input type="range" id="panel-seek" min="0" max="100" value="0" step="0.1" aria-label="Позиция трека">
+
+      <div class="panel-controls-row">
+        <button type="button" id="btn-panel-prev" class="btn btn-secondary btn-xs" title="Предыдущий">⏮</button>
+        <button type="button" id="btn-panel-play" class="btn btn-accent btn-xs flex-1">▶ Играть</button>
+        <button type="button" id="btn-panel-next" class="btn btn-secondary btn-xs" title="Следующий">⏭</button>
+      </div>
+
+      <div class="panel-repeat-row">
+        <button type="button" id="btn-panel-repeat" class="btn btn-secondary btn-xs flex-1">
+          <span id="panel-repeat-icon">🔁</span>
+          <span id="panel-repeat-label">Повтор всего списка</span>
+        </button>
+      </div>
+
+      <div class="slider-item">
+        <div class="slider-row"><span>Громкость</span><span id="val-audio-vol" class="text-muted">70%</span></div>
+        <input type="range" id="vol-audio" min="0" max="100" value="70">
       </div>
     </div>
 
-    <!-- Musical Synth Motifs -->
-    <div class="section-block">
-      <div class="section-header-row">
-        <span class="section-label">Инструментальные мотивы</span>
-        <button type="button" id="btn-stop-motif" class="link-btn hidden">Остановить</button>
-      </div>
-      <div class="motif-grid">
-        <button type="button" data-motif="winter" class="motif-btn">
-          <div><div class="motif-name">Vivaldi — Winter</div><div class="motif-sub">Быстрое барочное арпеджио</div></div>
-          <span class="motif-icon">▶</span>
-        </button>
-        <button type="button" data-motif="elise" class="motif-btn">
-          <div><div class="motif-name">Beethoven — Für Elise</div><div class="motif-sub">Классическое пианино</div></div>
-          <span class="motif-icon">▶</span>
-        </button>
-        <button type="button" data-motif="interstellar" class="motif-btn">
-          <div><div class="motif-name">Interstellar — Cornfield Chase</div><div class="motif-sub">Космический орган и арпеджио</div></div>
-          <span class="motif-icon">▶</span>
-        </button>
-        <button type="button" data-motif="experience" class="motif-btn">
-          <div><div class="motif-name">Ludovico Einaudi — Experience</div><div class="motif-sub">Восходящее пианино</div></div>
-          <span class="motif-icon">▶</span>
-        </button>
-        <button type="button" data-motif="pool" class="motif-btn">
-          <div><div class="motif-name">Chainsaw Man — In the Pool</div><div class="motif-sub">Мечтательное пианино</div></div>
-          <span class="motif-icon">▶</span>
-        </button>
-        <button type="button" data-motif="gojo" class="motif-btn">
-          <div><div class="motif-name">Gojo vs Toji</div><div class="motif-sub">Тёмное атмосферное напряжение</div></div>
-          <span class="motif-icon">▶</span>
-        </button>
-      </div>
-      <div class="slider-item mt-10">
-        <div class="slider-row"><span>Громкость мотива</span><span id="val-motif" class="text-muted">45%</span></div>
-        <input type="range" id="vol-motif" min="0" max="100" value="45">
-      </div>
-    </div>
-
-    <!-- Local Audio File Player -->
+    <!-- Playlist -->
     <div class="section-divider">
-      <div class="section-label">Свой трек (MP3 / WAV)</div>
-      <label class="file-drop">
-        <span id="local-audio-name" class="truncate">Выбрать аудиофайл с устройства</span>
-        <input type="file" id="local-audio-input" accept="audio/*" class="hidden">
-      </label>
-      <div id="local-audio-controls" class="local-audio-controls hidden">
-        <button type="button" id="btn-local-play" class="btn btn-accent btn-xs">⏸ Пауза</button>
-        <label class="checkbox-label">
-          <input type="checkbox" id="local-audio-loop" checked> Повтор
-        </label>
-        <input type="range" id="vol-local-audio" min="0" max="100" value="70" title="Громкость трека" class="vol-mini">
+      <div class="section-header-row">
+        <span class="section-label">Плейлист (<span id="playlist-count">0</span>)</span>
+        <button type="button" id="btn-clear-playlist" class="link-btn hidden">Очистить</button>
       </div>
-      <audio id="local-audio-el" loop class="hidden"></audio>
+      <div id="playlist-list" class="playlist-list">
+        <div class="helper-text">Загрузите любимые треки с устройства — они сохранятся локально в браузере и будут работать даже офлайн.</div>
+      </div>
     </div>
   </div>
 
@@ -305,7 +301,7 @@
   <!-- RIGHT DRAWER: SCRATCHPAD, SNAPSHOTS, EXPORT -->
   <aside id="right-drawer" class="drawer drawer-right drawer-hidden-right">
     <div class="drawer-header">
-      <div class="tab-group">
+      <div class="tab-group no-scrollbar">
         <button type="button" id="tab-notes" class="tab-btn active">Черновик</button>
         <button type="button" id="tab-snapshots" class="tab-btn">Снимки</button>
         <button type="button" id="tab-export" class="tab-btn">Экспорт</button>
