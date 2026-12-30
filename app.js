@@ -10,7 +10,8 @@
       THEME: 'nocturne_ink_theme_v2',
       FONT_SIZE: 'nocturne_ink_fontsize_v2',
       AI: 'nocturne_ink_ai_v2',
-      FB: 'nocturne_ink_firebase_v2'
+      FB: 'nocturne_ink_firebase_v2',
+      AUDIO: 'nocturne_ink_audio_v3'
     };
 
     const $ = (id) => document.getElementById(id);
@@ -21,7 +22,7 @@
     let toastTimer = null;
 
     // Firebase state
-    let fbMode = null; // 'firestore' | 'rtdb'
+    let fbMode = null;
     let fbFirestore = null;
     let fbRtdb = null;
     let fbSyncKey = '';
@@ -50,6 +51,13 @@
         '"': '&quot;',
         "'": '&#39;'
       }[m]));
+    }
+
+    function formatTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
     }
 
     function openDialog({ title, desc = '', showInput = false, defaultValue = '', okText = 'Подтвердить' }) {
@@ -214,7 +222,6 @@
     editor.addEventListener('mouseup', saveSelection);
     editor.addEventListener('touchend', saveSelection);
 
-    // Prevent toolbar buttons from stealing focus & clearing selection
     document.querySelectorAll('.keep-sel').forEach((btn) => {
       btn.addEventListener('mousedown', (e) => e.preventDefault());
     });
@@ -321,7 +328,6 @@
       const p = document.createElement('p');
       p.innerHTML = '<br>';
 
-      // Insert cleanly after the current top-level block inside editor
       let block = sel.anchorNode;
       while (block && block.parentNode !== editor) {
         block = block.parentNode;
@@ -687,9 +693,13 @@
       };
     });
 
-    document.addEventListener('click', () => {
-      $('theme-menu').classList.add('hidden');
-      $('hl-menu').classList.add('hidden');
+    document.addEventListener('click', (e) => {
+      if (!$('theme-menu').contains(e.target) && e.target !== $('btn-theme')) {
+        $('theme-menu').classList.add('hidden');
+      }
+      if (!$('hl-menu').contains(e.target) && e.target !== $('btn-hl-toggle')) {
+        $('hl-menu').classList.add('hidden');
+      }
     });
 
     $('btn-focus').onclick = () => document.body.classList.add('focus-mode');
@@ -746,6 +756,465 @@
     $('tab-export').onclick = () => switchTabs($('tab-export'), [$('tab-notes'), $('tab-snapshots')], $('view-export'), [$('view-notes'), $('view-snapshots')]);
 
     // =========================================
+    // CUSTOM AUDIO PLAYER (USER UPLOADS + MINI PLAYER + REPEAT MODES + INDEXEDDB)
+    // =========================================
+    const audioEl = $('audio-player');
+    const audioPanel = $('audio-panel');
+    const miniPlayer = $('mini-player');
+    const floatingAudioBtn = $('floating-audio-btn');
+
+    let playlist = []; // [{ id, name, url }]
+    let currentTrackIdx = -1;
+    let isSeeking = false;
+
+    const REPEAT_META = {
+      all: { icon: '🔁', label: 'Повтор всего списка' },
+      one: { icon: '🔂', label: 'Повтор одной песни' },
+      off: { icon: '➡', label: 'Без повтора' }
+    };
+
+    function loadAudioPrefs() {
+      try {
+        return {
+          repeatMode: 'all',
+          volume: 70,
+          minimized: false,
+          ...JSON.parse(localStorage.getItem(KEYS.AUDIO) || '{}')
+        };
+      } catch (e) {
+        return { repeatMode: 'all', volume: 70, minimized: false };
+      }
+    }
+
+    const audioPrefs = loadAudioPrefs();
+
+    function saveAudioPrefs() {
+      try {
+        localStorage.setItem(KEYS.AUDIO, JSON.stringify(audioPrefs));
+      } catch (e) {}
+    }
+
+    // IndexedDB helpers so uploaded tracks persist offline
+    function openAudioDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error('IndexedDB unavailable'));
+          return;
+        }
+        const req = indexedDB.open('NocturneInkAudioDB', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('tracks')) {
+            db.createObjectStore('tracks', { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbSaveTrack(record) {
+      try {
+        const db = await openAudioDB();
+        await new Promise((res, rej) => {
+          const tx = db.transaction('tracks', 'readwrite');
+          tx.objectStore('tracks').put(record);
+          tx.oncomplete = res;
+          tx.onerror = () => rej(tx.error);
+        });
+      } catch (e) {
+        // Fallback: stays in memory for this session
+      }
+    }
+
+    async function dbDeleteTrack(id) {
+      try {
+        const db = await openAudioDB();
+        await new Promise((res, rej) => {
+          const tx = db.transaction('tracks', 'readwrite');
+          tx.objectStore('tracks').delete(id);
+          tx.oncomplete = res;
+          tx.onerror = () => rej(tx.error);
+        });
+      } catch (e) {}
+    }
+
+    async function dbClearTracks() {
+      try {
+        const db = await openAudioDB();
+        await new Promise((res, rej) => {
+          const tx = db.transaction('tracks', 'readwrite');
+          tx.objectStore('tracks').clear();
+          tx.oncomplete = res;
+          tx.onerror = () => rej(tx.error);
+        });
+      } catch (e) {}
+    }
+
+    async function dbLoadTracks() {
+      try {
+        const db = await openAudioDB();
+        const records = await new Promise((res, rej) => {
+          const tx = db.transaction('tracks', 'readonly');
+          const req = tx.objectStore('tracks').getAll();
+          req.onsuccess = () => res(req.result || []);
+          req.onerror = () => rej(req.error);
+        });
+        records.sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
+        records.forEach((rec) => {
+          if (rec.blob) {
+            playlist.push({
+              id: rec.id,
+              name: rec.name,
+              url: URL.createObjectURL(rec.blob)
+            });
+          }
+        });
+        if (playlist.length > 0) {
+          selectTrack(0, false);
+        }
+        renderPlaylistUI();
+      } catch (e) {
+        renderPlaylistUI();
+      }
+    }
+
+    function updateRepeatUI() {
+      const meta = REPEAT_META[audioPrefs.repeatMode] || REPEAT_META.all;
+      const miniBtn = $('btn-mini-repeat');
+      miniBtn.textContent = meta.icon;
+      miniBtn.title = meta.label;
+      miniBtn.classList.toggle('active', audioPrefs.repeatMode !== 'off');
+
+      $('panel-repeat-icon').textContent = meta.icon;
+      $('panel-repeat-label').textContent = meta.label;
+      $('btn-panel-repeat').classList.toggle('btn-accent', audioPrefs.repeatMode !== 'off');
+      $('btn-panel-repeat').classList.toggle('btn-secondary', audioPrefs.repeatMode === 'off');
+    }
+
+    function cycleRepeatMode() {
+      const order = ['all', 'one', 'off'];
+      const idx = order.indexOf(audioPrefs.repeatMode);
+      audioPrefs.repeatMode = order[(idx + 1) % order.length];
+      saveAudioPrefs();
+      updateRepeatUI();
+      showToast(REPEAT_META[audioPrefs.repeatMode].label);
+    }
+
+    function updatePlayStateUI() {
+      const playing = !audioEl.paused && !audioEl.ended && currentTrackIdx >= 0;
+      $('btn-mini-play').textContent = playing ? '⏸' : '▶';
+      $('btn-panel-play').textContent = playing ? '⏸ Пауза' : '▶ Играть';
+      floatingAudioBtn.classList.toggle('is-playing', playing);
+    }
+
+    function updatePlayerVisibility() {
+      const hasTracks = playlist.length > 0;
+      if (!hasTracks) {
+        miniPlayer.classList.add('hidden');
+        floatingAudioBtn.classList.remove('hidden');
+        $('panel-player-box').classList.add('hidden');
+        $('btn-clear-playlist').classList.add('hidden');
+      } else {
+        $('panel-player-box').classList.remove('hidden');
+        $('btn-clear-playlist').classList.remove('hidden');
+        if (audioPrefs.minimized) {
+          miniPlayer.classList.add('hidden');
+          floatingAudioBtn.classList.remove('hidden');
+        } else {
+          miniPlayer.classList.remove('hidden');
+          floatingAudioBtn.classList.add('hidden');
+        }
+      }
+    }
+
+    function updateMediaSession(trackName) {
+      if (!('mediaSession' in navigator)) return;
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: trackName || 'Nocturne Ink',
+          artist: 'Nocturne Ink'
+        });
+        navigator.mediaSession.setActionHandler('play', () => playCurrent());
+        navigator.mediaSession.setActionHandler('pause', () => audioEl.pause());
+        navigator.mediaSession.setActionHandler('previoustrack', () => prevTrack());
+        navigator.mediaSession.setActionHandler('nexttrack', () => nextTrack());
+      } catch (e) {}
+    }
+
+    function selectTrack(index, autoplay = true) {
+      if (playlist.length === 0) {
+        currentTrackIdx = -1;
+        audioEl.pause();
+        audioEl.removeAttribute('src');
+        audioEl.load();
+        $('mini-track-title').textContent = 'Нет треков';
+        $('panel-track-title').textContent = '—';
+        $('mini-track-time').textContent = '0:00 / 0:00';
+        $('panel-track-time').textContent = '0:00 / 0:00';
+        $('mini-seek').value = 0;
+        $('panel-seek').value = 0;
+        updatePlayStateUI();
+        renderPlaylistUI();
+        return;
+      }
+
+      const safeIdx = ((index % playlist.length) + playlist.length) % playlist.length;
+      currentTrackIdx = safeIdx;
+      const track = playlist[currentTrackIdx];
+      audioEl.src = track.url;
+      $('mini-track-title').textContent = track.name;
+      $('panel-track-title').textContent = track.name;
+      $('mini-track-time').textContent = '0:00 / 0:00';
+      $('panel-track-time').textContent = '0:00 / 0:00';
+      $('mini-seek').value = 0;
+      $('panel-seek').value = 0;
+
+      updateMediaSession(track.name);
+      renderPlaylistUI();
+
+      if (autoplay) {
+        audioEl.play().catch(() => {});
+      } else {
+        updatePlayStateUI();
+      }
+    }
+
+    function playCurrent() {
+      if (playlist.length === 0) {
+        audioPanel.classList.remove('hidden');
+        return;
+      }
+      if (currentTrackIdx < 0) {
+        selectTrack(0, true);
+        return;
+      }
+      if (audioEl.paused) {
+        audioEl.play().catch(() => {});
+      } else {
+        audioEl.pause();
+      }
+    }
+
+    function nextTrack() {
+      if (playlist.length === 0) return;
+      selectTrack(currentTrackIdx + 1, true);
+    }
+
+    function prevTrack() {
+      if (playlist.length === 0) return;
+      if (audioEl.currentTime > 3) {
+        audioEl.currentTime = 0;
+        if (audioEl.paused) audioEl.play().catch(() => {});
+        return;
+      }
+      selectTrack(currentTrackIdx - 1, true);
+    }
+
+    function renderPlaylistUI() {
+      $('playlist-count').textContent = String(playlist.length);
+      updatePlayerVisibility();
+
+      const list = $('playlist-list');
+      list.innerHTML = '';
+
+      if (playlist.length === 0) {
+        list.innerHTML = '<div class="helper-text">Загрузите любимые треки с устройства — они сохранятся локально в браузере и будут работать даже офлайн.</div>';
+        return;
+      }
+
+      playlist.forEach((track, idx) => {
+        const isCurrent = idx === currentTrackIdx;
+        const row = document.createElement('div');
+        row.className = 'track-item' + (isCurrent ? ' active' : '');
+        row.innerHTML = `
+          <div class="track-item-left">
+            <span class="track-index">${isCurrent ? '♪' : idx + 1}</span>
+            <span class="track-name">${escapeHtml(track.name)}</span>
+          </div>
+          <button type="button" class="mini-action del" data-remove-track="${escapeHtml(track.id)}" title="Удалить трек">✕</button>
+        `;
+
+        row.onclick = (e) => {
+          if (e.target.dataset.removeTrack) {
+            e.stopPropagation();
+            removeTrackById(track.id);
+            return;
+          }
+          if (isCurrent) {
+            playCurrent();
+          } else {
+            selectTrack(idx, true);
+          }
+        };
+        list.appendChild(row);
+      });
+    }
+
+    async function removeTrackById(id) {
+      const idx = playlist.findIndex((t) => t.id === id);
+      if (idx === -1) return;
+      const wasPlaying = !audioEl.paused;
+      const removed = playlist.splice(idx, 1)[0];
+      URL.revokeObjectURL(removed.url);
+      await dbDeleteTrack(id);
+
+      if (playlist.length === 0) {
+        selectTrack(-1, false);
+      } else if (idx === currentTrackIdx) {
+        selectTrack(Math.min(idx, playlist.length - 1), wasPlaying);
+      } else if (idx < currentTrackIdx) {
+        currentTrackIdx -= 1;
+        renderPlaylistUI();
+      } else {
+        renderPlaylistUI();
+      }
+      showToast('Трек удалён');
+    }
+
+    // Audio element events
+    audioEl.volume = (audioPrefs.volume || 70) / 100;
+    $('vol-audio').value = audioPrefs.volume || 70;
+    $('val-audio-vol').textContent = `${audioPrefs.volume || 70}%`;
+
+    audioEl.addEventListener('play', updatePlayStateUI);
+    audioEl.addEventListener('pause', updatePlayStateUI);
+
+    audioEl.addEventListener('loadedmetadata', () => {
+      const t = `${formatTime(audioEl.currentTime)} / ${formatTime(audioEl.duration)}`;
+      $('mini-track-time').textContent = t;
+      $('panel-track-time').textContent = t;
+    });
+
+    audioEl.addEventListener('timeupdate', () => {
+      if (isSeeking || !audioEl.duration) return;
+      const pct = (audioEl.currentTime / audioEl.duration) * 100;
+      $('mini-seek').value = pct;
+      $('panel-seek').value = pct;
+      const t = `${formatTime(audioEl.currentTime)} / ${formatTime(audioEl.duration)}`;
+      $('mini-track-time').textContent = t;
+      $('panel-track-time').textContent = t;
+    });
+
+    audioEl.addEventListener('ended', () => {
+      if (playlist.length === 0) return;
+      if (audioPrefs.repeatMode === 'one') {
+        audioEl.currentTime = 0;
+        audioEl.play().catch(() => {});
+      } else if (audioPrefs.repeatMode === 'all') {
+        selectTrack(currentTrackIdx + 1, true);
+      } else {
+        if (currentTrackIdx < playlist.length - 1) {
+          selectTrack(currentTrackIdx + 1, true);
+        } else {
+          updatePlayStateUI();
+        }
+      }
+    });
+
+    // Seek bar controls (mini & panel)
+    ['mini-seek', 'panel-seek'].forEach((id) => {
+      const el = $(id);
+      el.addEventListener('input', () => {
+        isSeeking = true;
+        if (audioEl.duration) {
+          const targetTime = (parseFloat(el.value) / 100) * audioEl.duration;
+          const t = `${formatTime(targetTime)} / ${formatTime(audioEl.duration)}`;
+          $('mini-track-time').textContent = t;
+          $('panel-track-time').textContent = t;
+        }
+      });
+      el.addEventListener('change', () => {
+        if (audioEl.duration) {
+          audioEl.currentTime = (parseFloat(el.value) / 100) * audioEl.duration;
+        }
+        isSeeking = false;
+      });
+    });
+
+    // Upload files handler
+    $('local-audio-input').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+
+      const wasEmpty = playlist.length === 0;
+      const firstNewIdx = playlist.length;
+
+      for (const file of files) {
+        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+        const id = 'trk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+        const url = URL.createObjectURL(file);
+        playlist.push({ id, name: cleanName, url });
+        await dbSaveTrack({ id, name: cleanName, type: file.type, blob: file, addedAt: Date.now() });
+      }
+
+      audioPrefs.minimized = false;
+      saveAudioPrefs();
+      renderPlaylistUI();
+
+      if (wasEmpty) {
+        selectTrack(firstNewIdx, true);
+      }
+      showToast(files.length === 1 ? 'Трек добавлен' : `Добавлено треков: ${files.length}`);
+      e.target.value = '';
+    });
+
+    // Player buttons
+    $('btn-mini-play').onclick = playCurrent;
+    $('btn-panel-play').onclick = playCurrent;
+    $('btn-mini-next').onclick = nextTrack;
+    $('btn-panel-next').onclick = nextTrack;
+    $('btn-mini-prev').onclick = prevTrack;
+    $('btn-panel-prev').onclick = prevTrack;
+    $('btn-mini-repeat').onclick = cycleRepeatMode;
+    $('btn-panel-repeat').onclick = cycleRepeatMode;
+
+    $('btn-mini-playlist').onclick = () => audioPanel.classList.toggle('hidden');
+    $('btn-mini-info').onclick = () => audioPanel.classList.toggle('hidden');
+    $('btn-close-audio').onclick = () => audioPanel.classList.add('hidden');
+
+    $('btn-mini-collapse').onclick = () => {
+      audioPrefs.minimized = true;
+      saveAudioPrefs();
+      audioPanel.classList.add('hidden');
+      updatePlayerVisibility();
+    };
+
+    floatingAudioBtn.onclick = () => {
+      if (playlist.length > 0 && audioPrefs.minimized) {
+        audioPrefs.minimized = false;
+        saveAudioPrefs();
+        updatePlayerVisibility();
+      } else {
+        audioPanel.classList.toggle('hidden');
+      }
+    };
+
+    $('vol-audio').addEventListener('input', (e) => {
+      const v = +e.target.value;
+      audioPrefs.volume = v;
+      audioEl.volume = v / 100;
+      $('val-audio-vol').textContent = `${v}%`;
+      saveAudioPrefs();
+    });
+
+    $('btn-clear-playlist').onclick = async () => {
+      const ok = await openDialog({
+        title: 'Очистить плейлист?',
+        desc: 'Все загруженные треки будут удалены из плеера.',
+        okText: 'Очистить'
+      });
+      if (!ok) return;
+      playlist.forEach((t) => URL.revokeObjectURL(t.url));
+      playlist = [];
+      await dbClearTracks();
+      selectTrack(-1, false);
+      showToast('Плейлист очищен');
+    };
+
+    updateRepeatUI();
+
+    // =========================================
     // FIREBASE CLOUD SYNC (FIRESTORE + RTDB)
     // =========================================
     function setSyncBadge(text, dotClass) {
@@ -760,13 +1229,11 @@
       box.classList.remove('hidden');
     }
 
-    // Accepts strict JSON OR full <script> / const firebaseConfig = { ... } snippet from Firebase Console
     function parseFirebaseConfigInput(raw) {
       const text = raw.trim();
       try {
         return JSON.parse(text);
       } catch (e) {
-        // Prefer the object block containing apiKey (handles pasted <script> with import { ... })
         const match = text.match(/\{[^{}]*apiKey[^{}]*\}/) || text.match(/\{[^{}]*\}/);
         if (!match) throw new Error('Не найден объект конфигурации { ... }');
         const normalized = match[0]
@@ -783,19 +1250,18 @@
       try {
         const raw = localStorage.getItem(KEYS.FB);
         if (!raw) {
-          setSyncBadge('Локально (Офлайн)', 'dot-amber');
+          setSyncBadge('Локально', 'dot-amber');
           return;
         }
         const cfg = JSON.parse(raw);
         if (!cfg.syncKey || !cfg.config || !window.firebase) {
-          setSyncBadge('Локально (Офлайн)', 'dot-amber');
+          setSyncBadge('Локально', 'dot-amber');
           return;
         }
 
         fbSyncKey = cfg.syncKey;
         fbMode = cfg.dbType || (cfg.config.databaseURL ? 'rtdb' : 'firestore');
 
-        // Re-initialize app cleanly if config changed
         if (firebase.apps.length) {
           const existing = firebase.app();
           if (existing.options.projectId !== cfg.config.projectId || existing.options.databaseURL !== cfg.config.databaseURL) {
@@ -819,7 +1285,7 @@
         }
         if (fbMode === 'rtdb') {
           if (!config.databaseURL) {
-            setSyncBadge('Нет databaseURL', 'dot-red');
+            setSyncBadge('Нет URL', 'dot-red');
             showFbStatus('Для Realtime Database в конфиге обязательно нужно поле "databaseURL".', 'err');
             return;
           }
@@ -830,7 +1296,7 @@
           fbRtdb = null;
         }
 
-        setSyncBadge(navigator.onLine ? 'Облако подключено' : 'Локально (Офлайн)', navigator.onLine ? 'dot-emerald' : 'dot-amber');
+        setSyncBadge(navigator.onLine ? 'Облако' : 'Локально', navigator.onLine ? 'dot-emerald' : 'dot-amber');
         syncWithCloud(false);
       } catch (e) {
         console.error('Firebase SDK error:', e);
@@ -848,7 +1314,7 @@
     async function syncWithCloud(pushOnly = false) {
       if ((!fbFirestore && !fbRtdb) || !fbSyncKey || !navigator.onLine) return;
       try {
-        setSyncBadge('Синхронизация...', 'dot-sky');
+        setSyncBadge('Синхр...', 'dot-sky');
         const localUpdated = Math.max(...state.stories.map((s) => s.updatedAt || 0), 0);
         const safeRoom = fbSyncKey.replace(/[.#$\[\]/]/g, '_');
 
@@ -861,12 +1327,12 @@
               state = { activeId: remote.activeId || remote.stories[0].id, stories: remote.stories };
               persistLocal();
               loadActiveStoryUI();
-              setSyncBadge('Облако обновлено', 'dot-emerald');
+              setSyncBadge('Обновлено', 'dot-emerald');
               return;
             }
           }
           await ref.set({ activeId: state.activeId, stories: state.stories, updatedAt: localUpdated || Date.now() });
-          setSyncBadge('Синхронизировано', 'dot-emerald');
+          setSyncBadge('В облаке', 'dot-emerald');
         } else if (fbFirestore) {
           const ref = fbFirestore.collection('nocturne_rooms').doc(safeRoom).collection('data').doc('library');
           if (!pushOnly) {
@@ -877,17 +1343,17 @@
                 state = { activeId: remote.activeId || remote.stories[0].id, stories: remote.stories };
                 persistLocal();
                 loadActiveStoryUI();
-                setSyncBadge('Облако обновлено', 'dot-emerald');
+                setSyncBadge('Обновлено', 'dot-emerald');
                 return;
               }
             }
           }
           await ref.set({ activeId: state.activeId, stories: state.stories, updatedAt: localUpdated || Date.now() });
-          setSyncBadge('Синхронизировано', 'dot-emerald');
+          setSyncBadge('В облаке', 'dot-emerald');
         }
       } catch (e) {
         console.error('Sync error:', e);
-        setSyncBadge('Ошибка синхронизации', 'dot-red');
+        setSyncBadge('Ошибка', 'dot-red');
         showFbStatus(`Ошибка синхронизации: ${e.message}. Проверьте, создана ли выбранная база данных и открыты ли Rules.`, 'err');
       }
     }
@@ -895,7 +1361,7 @@
     window.addEventListener('online', () => {
       if (fbFirestore || fbRtdb) syncWithCloud(false);
     });
-    window.addEventListener('offline', () => setSyncBadge('Локально (Офлайн)', 'dot-amber'));
+    window.addEventListener('offline', () => setSyncBadge('Локально', 'dot-amber'));
 
     const cloudModal = $('cloud-modal-backdrop');
     const openCloudModal = () => {
@@ -956,208 +1422,10 @@
       fbFirestore = null;
       fbRtdb = null;
       fbSyncKey = '';
-      setSyncBadge('Локально (Офлайн)', 'dot-amber');
+      setSyncBadge('Локально', 'dot-amber');
       cloudModal.classList.add('hidden');
       showToast('Облако отключено');
     };
-
-    // =========================================
-    // WEB AUDIO API ENGINE (100% OFFLINE)
-    // =========================================
-    let audioCtx = null;
-    const noiseLayers = {};
-    let motifTimer = null;
-    let activeMotif = null;
-    let motifGain = null;
-    let motifFilter = null;
-
-    function initAudio() {
-      if (!audioCtx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AC();
-        motifFilter = audioCtx.createBiquadFilter();
-        motifFilter.type = 'lowpass';
-        motifFilter.frequency.value = 2400;
-
-        motifGain = audioCtx.createGain();
-        motifGain.gain.value = (+$('vol-motif').value || 45) / 100;
-
-        motifFilter.connect(motifGain);
-        motifGain.connect(audioCtx.destination);
-      }
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
-    }
-
-    function makeNoiseBuffer(isWhite) {
-      const len = audioCtx.sampleRate * 2;
-      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-      const data = buf.getChannelData(0);
-      if (isWhite) {
-        for (let i = 0; i < len; i++) {
-          data[i] = (Math.random() * 2 - 1) * 0.35;
-        }
-      } else {
-        let last = 0;
-        for (let i = 0; i < len; i++) {
-          const w = Math.random() * 2 - 1;
-          data[i] = (last + 0.04 * w) / 1.04;
-          last = data[i];
-          data[i] *= 2.2;
-        }
-      }
-      return buf;
-    }
-
-    function setNoiseVol(key, pct) {
-      $(`val-${key}`).textContent = pct + '%';
-      const v = pct / 100;
-      if (v <= 0) {
-        if (noiseLayers[key] && audioCtx) {
-          noiseLayers[key].gain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.12);
-        }
-        return;
-      }
-      initAudio();
-      if (!noiseLayers[key]) {
-        const src = audioCtx.createBufferSource();
-        src.buffer = makeNoiseBuffer(key === 'white');
-        src.loop = true;
-
-        const filter = audioCtx.createBiquadFilter();
-        if (key === 'rain') {
-          filter.type = 'bandpass';
-          filter.frequency.value = 1150;
-          filter.Q.value = 0.5;
-        } else if (key === 'wind') {
-          filter.type = 'bandpass';
-          filter.frequency.value = 340;
-          filter.Q.value = 2.5;
-        } else if (key === 'fire') {
-          filter.type = 'lowpass';
-          filter.frequency.value = 400;
-        } else {
-          filter.type = 'lowpass';
-          filter.frequency.value = 4500;
-        }
-
-        const g = audioCtx.createGain();
-        g.gain.value = 0;
-        src.connect(filter);
-        filter.connect(g);
-        g.connect(audioCtx.destination);
-        src.start();
-        noiseLayers[key] = { src, filter, gain: g };
-      }
-      noiseLayers[key].gain.gain.setTargetAtTime(v * 0.3, audioCtx.currentTime, 0.15);
-    }
-
-    ['white', 'rain', 'wind', 'fire'].forEach((k) => {
-      $(`vol-${k}`).addEventListener('input', (e) => setNoiseVol(k, +e.target.value));
-    });
-
-    function playNote(freq, dur, type, peak) {
-      if (!audioCtx || !motifFilter) return;
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.exponentialRampToValueAtTime(peak, now + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      osc.connect(g);
-      g.connect(motifFilter);
-      osc.start(now);
-      osc.stop(now + dur + 0.05);
-    }
-
-    const MOTIFS = {
-      winter: { ms: 220, type: 'sawtooth', peak: 0.07, dur: 0.22, notes: [523.25, 622.25, 783.99, 622.25, 587.33, 739.99, 880, 739.99, 523.25, 622.25, 1046.5, 783.99] },
-      elise: { ms: 260, type: 'triangle', peak: 0.16, dur: 0.48, notes: [659.25, 622.25, 659.25, 622.25, 659.25, 493.88, 587.33, 523.25, 440] },
-      interstellar: { ms: 1200, type: 'sine', peak: 0.18, dur: 1.7, notes: [220, 261.63, 329.63, 246.94, 329.63, 392, 261.63, 329.63] },
-      experience: { ms: 330, type: 'triangle', peak: 0.15, dur: 0.58, notes: [293.66, 440, 587.33, 440, 329.63, 493.88, 659.25, 493.88, 349.23, 523.25, 698.46, 523.25] },
-      pool: { ms: 650, type: 'sine', peak: 0.16, dur: 1.2, notes: [392, 493.88, 587.33, 739.99, 659.25, 587.33, 493.88, 440] },
-      gojo: { ms: 280, type: 'sawtooth', peak: 0.08, dur: 0.35, notes: [110, 110, 130.81, 110, 146.83, 138.59, 110, 98] }
-    };
-
-    function stopMotif() {
-      clearInterval(motifTimer);
-      motifTimer = null;
-      activeMotif = null;
-      $('btn-stop-motif').classList.add('hidden');
-      document.querySelectorAll('.motif-btn').forEach((b) => {
-        b.classList.remove('playing');
-        b.querySelector('.motif-icon').textContent = '▶';
-      });
-    }
-
-    document.querySelectorAll('.motif-btn').forEach((btn) => {
-      btn.onclick = () => {
-        const key = btn.dataset.motif;
-        initAudio();
-        if (activeMotif === key) {
-          stopMotif();
-          return;
-        }
-        stopMotif();
-        activeMotif = key;
-        const m = MOTIFS[key];
-        let i = 0;
-        const tick = () => {
-          playNote(m.notes[i % m.notes.length], m.dur, m.type, m.peak);
-          i++;
-        };
-        tick();
-        motifTimer = setInterval(tick, m.ms);
-        $('btn-stop-motif').classList.remove('hidden');
-        btn.classList.add('playing');
-        btn.querySelector('.motif-icon').textContent = '⏸';
-      };
-    });
-
-    $('btn-stop-motif').onclick = stopMotif;
-    $('vol-motif').addEventListener('input', (e) => {
-      const v = +e.target.value;
-      $('val-motif').textContent = v + '%';
-      if (motifGain) motifGain.gain.value = v / 100;
-    });
-
-    const audioPanel = $('audio-panel');
-    $('floating-audio-btn').onclick = () => audioPanel.classList.toggle('hidden');
-    $('btn-close-audio').onclick = () => audioPanel.classList.add('hidden');
-
-    const localAudioEl = $('local-audio-el');
-    localAudioEl.volume = 0.7;
-
-    $('local-audio-input').addEventListener('change', (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      localAudioEl.src = URL.createObjectURL(f);
-      $('local-audio-name').textContent = f.name;
-      $('local-audio-controls').classList.remove('hidden');
-      localAudioEl.play().catch(() => {});
-      $('btn-local-play').textContent = '⏸ Пауза';
-    });
-
-    $('btn-local-play').onclick = () => {
-      if (localAudioEl.paused) {
-        localAudioEl.play().catch(() => {});
-        $('btn-local-play').textContent = '⏸ Пауза';
-      } else {
-        localAudioEl.pause();
-        $('btn-local-play').textContent = '▶ Играть';
-      }
-    };
-
-    $('local-audio-loop').onchange = (e) => {
-      localAudioEl.loop = e.target.checked;
-    };
-
-    $('vol-local-audio').addEventListener('input', (e) => {
-      localAudioEl.volume = (+e.target.value) / 100;
-    });
 
     // =========================================
     // LITERARY AI TRANSLATOR (SMART CHUNKING)
@@ -1648,5 +1916,6 @@
     loadLocal();
     loadActiveStoryUI();
     initFirebaseFromStorage();
+    dbLoadTracks();
   });
 })();
