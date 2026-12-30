@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="midnight">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Nocturne Ink — Творческая студия</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✒️</text></svg>">
+
+  <!-- Fonts (gracefully falls back to local system fonts when offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Optional Firebase v10 Compat SDKs (fail silently if offline) -->
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <script defer src="app.js"></script>
+</head>
+<body>
+
+  <!-- =========================================
+       TOP HEADER
+       ========================================= -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <button id="btn-open-left" class="tb-btn" type="button" title="Библиотека и оглавление" aria-label="Библиотека и оглавление">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="15" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+        <div class="brand">
+          <span class="brand-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path><path d="M2 2l7.586 7.586"></path><circle cx="11" cy="11" r="2"></circle></svg>
+          </span>
+          <span class="brand-name font-classic">Nocturne Ink</span>
+        </div>
+      </div>
+
+      <button id="sync-badge" class="sync-badge" type="button" title="Статус сохранения и облака">
+        <span id="sync-dot" class="sync-dot dot-amber"></span>
+        <span id="sync-label">Локально (Офлайн)</span>
+      </button>
+
+      <div class="header-right">
+        <div class="dropdown-wrap">
+          <button id="btn-theme" class="tb-btn" type="button" title="Тема оформления" aria-label="Тема оформления">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          </button>
+          <div id="theme-menu" class="dropdown-menu hidden">
+            <button type="button" data-theme-set="amoled" class="theme-opt">
+              <span>Ночь OLED</span><span class="swatch swatch-amoled"></span>
+            </button>
+            <button type="button" data-theme-set="midnight" class="theme-opt">
+              <span>Полночь</span><span class="swatch swatch-midnight"></span>
+            </button>
+            <button type="button" data-theme-set="sepia" class="theme-opt">
+              <span>Сепия</span><span class="swatch swatch-sepia"></span>
+            </button>
+            <button type="button" data-theme-set="day" class="theme-opt">
+              <span>День</span><span class="swatch swatch-day"></span>
+            </button>
+          </div>
+        </div>
+
+        <button id="btn-focus" class="tb-btn" type="button" title="Режим Фокус (Esc для выхода)" aria-label="Режим Фокус">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+        </button>
+
+        <button id="btn-open-settings" class="tb-btn" type="button" title="Настройки облака (Firebase)" aria-label="Настройки облака">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+        </button>
+
+        <button id="btn-open-right" class="tb-btn" type="button" title="Заметки, снимки и экспорт" aria-label="Заметки, снимки и экспорт">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Exit Focus Mode Button -->
+  <button id="focus-exit-btn" type="button" class="focus-exit-btn">
+    <span>✕ Выйти из Фокуса</span>
+  </button>
+
+  <!-- =========================================
+       DESKTOP FORMATTING TOOLBAR
+       ========================================= -->
+  <div id="desktop-toolbar" class="desktop-toolbar">
+    <div class="toolbar-inner">
+      <button type="button" class="tb-btn keep-sel" data-cmd="undo" title="Отменить (Ctrl+Z)">↶</button>
+      <button type="button" class="tb-btn keep-sel" data-cmd="redo" title="Повторить (Ctrl+Y)">↷</button>
+      <div class="tb-sep"></div>
+
+      <select id="font-select-desktop" class="tb-select" title="Шрифт">
+        <option value="font-lora">Литературный (Lora)</option>
+        <option value="font-inter">Чистый (Inter)</option>
+        <option value="font-mono">Машинка (Mono)</option>
+        <option value="font-classic">Классика (Cormorant)</option>
+      </select>
+
+      <button type="button" class="tb-btn tb-sm keep-sel" id="btn-size-dec-d" title="Уменьшить шрифт">A-</button>
+      <button type="button" class="tb-btn tb-sm keep-sel" id="btn-size-inc-d" title="Увеличить шрифт">A+</button>
+
+      <div class="tb-sep"></div>
+
+      <button type="button" class="tb-btn tb-bold keep-sel" data-cmd="bold" title="Жирный (Ctrl+B)">Ж</button>
+      <button type="button" class="tb-btn tb-italic keep-sel" data-cmd="italic" title="Курсив (Ctrl+I)">К</button>
+      <button type="button" class="tb-btn tb-underline keep-sel" data-cmd="underline" title="Подчёркнутый (Ctrl+U)">Ч</button>
+      <button type="button" class="tb-btn tb-strike keep-sel" data-cmd="strikeThrough" title="Зачёркнутый">З</button>
+      <button type="button" class="tb-btn tb-sm keep-sel" data-action="shadow" title="Текст с тенью">
+        <span class="preview-shadow">Тень</span>
+      </button>
+
+      <!-- Highlight Palette -->
+      <div class="dropdown-wrap">
+        <button type="button" class="tb-btn tb-sm keep-sel" id="btn-hl-toggle" title="Выделить цветом">Маркер</button>
+        <div id="hl-menu" class="hl-menu hidden">
+          <button type="button" class="hl-dot hl-dot-amber keep-sel" data-hl="hl-amber" title="Янтарь"></button>
+          <button type="button" class="hl-dot hl-dot-crimson keep-sel" data-hl="hl-crimson" title="Алый"></button>
+          <button type="button" class="hl-dot hl-dot-blue keep-sel" data-hl="hl-blue" title="Лёд"></button>
+          <button type="button" class="hl-dot hl-dot-emerald keep-sel" data-hl="hl-emerald" title="Изумруд"></button>
+          <button type="button" class="hl-clear keep-sel" data-hl="clear" title="Убрать выделение">✕</button>
+        </div>
+      </div>
+
+      <div class="tb-sep"></div>
+
+      <button type="button" class="tb-btn tb-sm keep-sel" data-action="heading" title="Заголовок главы (добавляется в Оглавление)">H2 Глава</button>
+      <button type="button" class="tb-btn tb-sm keep-sel" data-action="divider" title="Чёрная линия разделителя глав">— Линия</button>
+
+      <div class="tb-sep"></div>
+
+      <button type="button" class="tb-btn tb-sm tb-accent keep-sel" data-action="ai-translate" title="Литературный перевод через ИИ">
+        🌐 Перевести ИИ
+      </button>
+    </div>
+  </div>
+
+  <!-- =========================================
+       MAIN WRITING CANVAS
+       ========================================= -->
+  <main class="main-wrap">
+    <div class="canvas-card">
+      <input id="story-title" type="text" placeholder="Название истории..." class="story-title font-classic">
+      <div class="story-meta">
+        <span id="story-stats">0 слов · 0 симв. · ~1 мин</span>
+        <span id="story-saved-at">Готово к работе</span>
+      </div>
+      <div id="editor" contenteditable="true" spellcheck="true" class="font-lora" data-placeholder="Начните писать вашу историю... Всё сохраняется мгновенно, даже без интернета."></div>
+    </div>
+  </main>
+
+  <!-- =========================================
+       MOBILE THUMB-FRIENDLY BOTTOM TOOLBAR
+       ========================================= -->
+  <div id="mobile-toolbar" class="mobile-toolbar">
+    <div class="mobile-toolbar-track no-scrollbar">
+      <button type="button" class="tb-btn keep-sel" data-cmd="undo" title="Отменить">↶</button>
+      <button type="button" class="tb-btn keep-sel" data-cmd="redo" title="Повторить">↷</button>
+      <button type="button" class="tb-btn tb-bold keep-sel" data-cmd="bold">Ж</button>
+      <button type="button" class="tb-btn tb-italic keep-sel" data-cmd="italic">К</button>
+      <button type="button" class="tb-btn tb-underline keep-sel" data-cmd="underline">Ч</button>
+      <button type="button" class="tb-btn tb-strike keep-sel" data-cmd="strikeThrough">З</button>
+      <button type="button" class="tb-btn tb-sm keep-sel" data-action="shadow">Тень</button>
+      <button type="button" class="tb-btn keep-sel" data-hl="hl-amber" title="Янтарный маркер"><span class="hl-dot-sm hl-dot-amber"></span></button>
+      <button type="button" class="tb-btn keep-sel" data-hl="hl-crimson" title="Алый маркер"><span class="hl-dot-sm hl-dot-crimson"></span></button>
+      <button type="button" class="tb-btn keep-sel" data-hl="hl-blue" title="Голубой маркер"><span class="hl-dot-sm hl-dot-blue"></span></button>
+      <button type="button" class="tb-btn keep-sel" data-hl="hl-emerald" title="Изумрудный маркер"><span class="hl-dot-sm hl-dot-emerald"></span></button>
+      <button type="button" class="tb-btn tb-sm keep-sel" data-hl="clear" title="Убрать маркер">✕</button>
+      <button type="button" class="tb-btn tb-sm keep-sel" data-action="heading">H2</button>
+      <button type="button" class="tb-btn tb-sm keep-sel" data-action="divider">— Линия</button>
+      <button type="button" class="tb-btn tb-sm tb-accent keep-sel" data-action="ai-translate">🌐 ИИ</button>
+      <button type="button" class="tb-btn tb-sm keep-sel" id="btn-size-dec-m">A-</button>
+      <button type="button" class="tb-btn tb-sm keep-sel" id="btn-size-inc-m">A+</button>
+      <select id="font-select-mobile" class="tb-select tb-select-mobile">
+        <option value="font-lora">Lora</option>
+        <option value="font-inter">Inter</option>
+        <option value="font-mono">Mono</option>
+        <option value="font-classic">Classic</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- =========================================
+       FLOATING AUDIO BUTTON & PANEL
+       ========================================= -->
+  <button id="floating-audio-btn" type="button" class="floating-audio-btn" title="Музыка и атмосфера" aria-label="Музыка и атмосфера">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+  </button>
+
+  <div id="audio-panel" class="audio-panel hidden">
+    <div class="panel-header">
+      <h3 class="panel-title">Атмосфера и музыка (офлайн)</h3>
+      <button type="button" id="btn-close-audio" class="icon-close">✕</button>
+    </div>
+
+    <!-- Ambient Soundscapes -->
+    <div class="section-block">
+      <div class="section-label">Шумы природы</div>
+      <div class="slider-stack">
+        <div class="slider-item">
+          <div class="slider-row"><span>Белый шум</span><span id="val-white" class="text-muted">0%</span></div>
+          <input type="range" id="vol-white" min="0" max="100" value="0">
+        </div>
+        <div class="slider-item">
+          <div class="slider-row"><span>Дождь</span><span id="val-rain" class="text-muted">0%</span></div>
+          <input type="range" id="vol-rain" min="0" max="100" value="0">
+        </div>
+        <div class="slider-item">
+          <div class="slider-row"><span>Ночной ветер</span><span id="val-wind" class="text-muted">0%</span></div>
+          <input type="range" id="vol-wind" min="0" max="100" value="0">
+        </div>
+        <div class="slider-item">
+          <div class="slider-row"><span>Камин</span><span id="val-fire" class="text-muted">0%</span></div>
+          <input type="range" id="vol-fire" min="0" max="100" value="0">
+        </div>
+      </div>
+    </div>
+
+    <!-- Musical Synth Motifs -->
+    <div class="section-block">
+      <div class="section-header-row">
+        <span class="section-label">Инструментальные мотивы</span>
+        <button type="button" id="btn-stop-motif" class="link-btn hidden">Остановить</button>
+      </div>
+      <div class="motif-grid">
+        <button type="button" data-motif="winter" class="motif-btn">
+          <div><div class="motif-name">Vivaldi — Winter</div><div class="motif-sub">Быстрое барочное арпеджио</div></div>
+          <span class="motif-icon">▶</span>
+        </button>
+        <button type="button" data-motif="elise" class="motif-btn">
+          <div><div class="motif-name">Beethoven — Für Elise</div><div class="motif-sub">Классическое пианино</div></div>
+          <span class="motif-icon">▶</span>
+        </button>
+        <button type="button" data-motif="interstellar" class="motif-btn">
+          <div><div class="motif-name">Interstellar — Cornfield Chase</div><div class="motif-sub">Космический орган и арпеджио</div></div>
+          <span class="motif-icon">▶</span>
+        </button>
+        <button type="button" data-motif="experience" class="motif-btn">
+          <div><div class="motif-name">Ludovico Einaudi — Experience</div><div class="motif-sub">Восходящее пианино</div></div>
+          <span class="motif-icon">▶</span>
+        </button>
+        <button type="button" data-motif="pool" class="motif-btn">
+          <div><div class="motif-name">Chainsaw Man — In the Pool</div><div class="motif-sub">Мечтательное пианино</div></div>
+          <span class="motif-icon">▶</span>
+        </button>
+        <button type="button" data-motif="gojo" class="motif-btn">
+          <div><div class="motif-name">Gojo vs Toji</div><div class="motif-sub">Тёмное атмосферное напряжение</div></div>
+          <span class="motif-icon">▶</span>
+        </button>
+      </div>
+      <div class="slider-item mt-10">
+        <div class="slider-row"><span>Громкость мотива</span><span id="val-motif" class="text-muted">45%</span></div>
+        <input type="range" id="vol-motif" min="0" max="100" value="45">
+      </div>
+    </div>
+
+    <!-- Local Audio File Player -->
+    <div class="section-divider">
+      <div class="section-label">Свой трек (MP3 / WAV)</div>
+      <label class="file-drop">
+        <span id="local-audio-name" class="truncate">Выбрать аудиофайл с устройства</span>
+        <input type="file" id="local-audio-input" accept="audio/*" class="hidden">
+      </label>
+      <div id="local-audio-controls" class="local-audio-controls hidden">
+        <button type="button" id="btn-local-play" class="btn btn-accent btn-xs">⏸ Пауза</button>
+        <label class="checkbox-label">
+          <input type="checkbox" id="local-audio-loop" checked> Повтор
+        </label>
+        <input type="range" id="vol-local-audio" min="0" max="100" value="70" title="Громкость трека" class="vol-mini">
+      </div>
+      <audio id="local-audio-el" loop class="hidden"></audio>
+    </div>
+  </div>
+
+  <!-- =========================================
+       BACKDROP & DRAWERS
+       ========================================= -->
+  <div id="backdrop" class="backdrop hidden"></div>
+
+  <!-- LEFT DRAWER: LIBRARY & TOC -->
+  <aside id="left-drawer" class="drawer drawer-left drawer-hidden-left">
+    <div class="drawer-header">
+      <div class="tab-group">
+        <button type="button" id="tab-library" class="tab-btn active">Библиотека</button>
+        <button type="button" id="tab-toc" class="tab-btn">Оглавление</button>
+      </div>
+      <button type="button" id="btn-close-left" class="icon-close">✕</button>
+    </div>
+
+    <div id="view-library" class="drawer-body">
+      <button type="button" id="btn-new-story" class="btn btn-dashed btn-full">+ Новая история</button>
+      <div id="stories-list" class="card-stack"></div>
+    </div>
+
+    <div id="view-toc" class="drawer-body hidden">
+      <div class="section-label">Главы (H2)</div>
+      <div id="toc-list" class="toc-stack"></div>
+    </div>
+  </aside>
+
+  <!-- RIGHT DRAWER: SCRATCHPAD, SNAPSHOTS, EXPORT -->
+  <aside id="right-drawer" class="drawer drawer-right drawer-hidden-right">
+    <div class="drawer-header">
+      <div class="tab-group">
+        <button type="button" id="tab-notes" class="tab-btn active">Черновик</button>
+        <button type="button" id="tab-snapshots" class="tab-btn">Снимки</button>
+        <button type="button" id="tab-export" class="tab-btn">Экспорт</button>
+      </div>
+      <button type="button" id="btn-close-right" class="icon-close">✕</button>
+    </div>
+
+    <!-- Scratchpad -->
+    <div id="view-notes" class="drawer-body">
+      <div class="field-label-bold">Заметки и идеи к истории</div>
+      <textarea id="story-notes" rows="12" placeholder="Сюжетные повороты, имена персонажей, диалоги..." class="input-area"></textarea>
+    </div>
+
+    <!-- Version Snapshots -->
+    <div id="view-snapshots" class="drawer-body hidden">
+      <button type="button" id="btn-save-snapshot" class="btn btn-accent btn-full">Создать снимок версии сейчас</button>
+      <div id="snapshots-list" class="card-stack"></div>
+    </div>
+
+    <!-- Export & Backup -->
+    <div id="view-export" class="drawer-body hidden">
+      <div class="section-label">Текущая история</div>
+      <div class="export-stack">
+        <button type="button" id="btn-export-txt" class="btn btn-row"><span>Скачать текст (.txt)</span><span>↓</span></button>
+        <button type="button" id="btn-export-md" class="btn btn-row"><span>Скачать Markdown (.md)</span><span>↓</span></button>
+        <button type="button" id="btn-export-html" class="btn btn-row"><span>Скачать книгу (.html)</span><span>↓</span></button>
+      </div>
+
+      <div class="section-divider">
+        <div class="section-label">Полный бэкап библиотеки</div>
+        <div class="export-stack">
+          <button type="button" id="btn-export-json" class="btn btn-row"><span>Экспорт всей библиотеки (.json)</span><span>↓</span></button>
+          <label class="btn btn-row btn-dashed-neutral">
+            <span>Импорт библиотеки (.json)</span><span>↑</span>
+            <input type="file" id="input-import-json" accept="application/json,.json" class="hidden">
+          </label>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- =========================================
+       FIREBASE CLOUD SETTINGS MODAL
+       ========================================= -->
+  <div id="cloud-modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <h3 class="panel-title">Облако / Firebase</h3>
+        <button type="button" id="btn-close-cloud" class="icon-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="helper-text">
+          Подключите Firestore или Realtime Database для синхронизации между ноутбуком и телефоном. Можно вставить как JSON, так и готовый блок <code>const firebaseConfig = { ... }</code> прямо из консоли Firebase.
+        </p>
+
+        <div class="field-group">
+          <label class="field-label" for="fb-db-type">Тип базы данных</label>
+          <select id="fb-db-type" class="input-field">
+            <option value="firestore">Cloud Firestore (рекомендуется)</option>
+            <option value="rtdb">Realtime Database (нужен databaseURL)</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="fb-sync-key">Ключ синхронизации (Комната)</label>
+          <input id="fb-sync-key" type="text" placeholder="например: shadow-stories-2026" class="input-field">
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="fb-config-json">Firebase Config (JSON или JS-объект)</label>
+          <textarea id="fb-config-json" rows="7" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}' class="input-area font-mono-sm"></textarea>
+        </div>
+
+        <div id="fb-status-msg" class="status-box hidden"></div>
+
+        <div class="btn-row-flex">
+          <button type="button" id="btn-fb-save" class="btn btn-accent flex-1">Сохранить и подключить</button>
+          <button type="button" id="btn-fb-sync-now" class="btn btn-secondary">Синхронизировать</button>
+        </div>
+        <button type="button" id="btn-fb-disconnect" class="btn btn-danger-ghost btn-full">Отключить облако (только локально)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================
+       AI LITERARY TRANSLATOR MODAL
+       ========================================= -->
+  <div id="ai-modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-row">
+          <span>🌐</span>
+          <h3 class="panel-title">Литературный перевод ИИ</h3>
+        </div>
+        <div class="modal-header-actions">
+          <button type="button" id="ai-tab-main" class="tab-btn active">Перевод</button>
+          <button type="button" id="ai-tab-api" class="tab-btn">Настройки API</button>
+          <button type="button" id="btn-close-ai" class="icon-close">✕</button>
+        </div>
+      </div>
+
+      <!-- Tab: Translate -->
+      <div id="ai-panel-main" class="modal-body">
+        <div class="info-banner">
+          <div><span class="text-muted">Область: </span><span id="ai-scope" class="font-semibold"></span></div>
+          <div id="ai-stats" class="accent-text font-semibold"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field-group">
+            <label class="field-label" for="ai-lang">Язык перевода</label>
+            <select id="ai-lang" class="input-field">
+              <option value="English">English</option>
+              <option value="Русский">Русский</option>
+              <option value="O'zbekcha">O'zbekcha</option>
+              <option value="日本語">日本語</option>
+              <option value="Deutsch">Deutsch</option>
+              <option value="Français">Français</option>
+              <option value="Español">Español</option>
+              <option value="custom">Свой язык…</option>
+            </select>
+            <input id="ai-custom-lang" type="text" placeholder="Введите язык..." class="input-field mt-8 hidden">
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ai-style">Стиль перевода</label>
+            <select id="ai-style" class="input-field">
+              <option value="literary">Художественный (сохранить эмоции и ритм)</option>
+              <option value="dark">Мрачный / атмосферный</option>
+              <option value="poetic">Поэтический</option>
+              <option value="literal">Буквальный</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-row">
+            <span class="text-muted">Размер части (умная разбивка)</span>
+            <span id="ai-chunk-val" class="accent-text font-semibold">1500 симв.</span>
+          </div>
+          <input type="range" id="ai-chunk-slider" min="600" max="3500" step="100" value="1500">
+        </div>
+
+        <div class="btn-row-flex">
+          <button type="button" id="btn-ai-run" class="btn btn-accent flex-1">Начать перевод</button>
+          <button type="button" id="btn-ai-abort" class="btn btn-danger hidden">Отменить</button>
+        </div>
+
+        <div id="ai-progress-box" class="progress-box hidden">
+          <div class="slider-row">
+            <span id="ai-progress-text" class="text-muted">Подготовка...</span>
+            <span id="ai-progress-pct" class="accent-text font-semibold">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="ai-progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="ai-result-box" class="result-box hidden">
+          <textarea id="ai-result-text" rows="9" class="input-area font-lora"></textarea>
+          <div class="grid-4">
+            <button type="button" id="btn-ai-replace" class="btn btn-accent btn-xs">Заменить</button>
+            <button type="button" id="btn-ai-below" class="btn btn-secondary btn-xs">Вставить ниже</button>
+            <button type="button" id="btn-ai-new" class="btn btn-secondary btn-xs">Новая история</button>
+            <button type="button" id="btn-ai-copy" class="btn btn-secondary btn-xs">Копировать</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: API Settings -->
+      <div id="ai-panel-api" class="modal-body hidden">
+        <div class="info-banner text-muted">
+          API-ключ хранится только в локальном хранилище вашего браузера (<code>localStorage</code>) и никуда не передаётся, кроме выбранного провайдера ИИ.
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="ai-provider">Провайдер ИИ</label>
+          <select id="ai-provider" class="input-field">
+            <option value="gemini">Google Gemini API</option>
+            <option value="groq">Groq API (сверхбыстрый)</option>
+            <option value="openai">Свой OpenAI-совместимый API (OpenRouter, Ollama и др.)</option>
+          </select>
+        </div>
+
+        <div id="ai-baseurl-wrap" class="field-group hidden">
+          <label class="field-label" for="ai-baseurl">Endpoint URL (Chat Completions)</label>
+          <input id="ai-baseurl" type="text" placeholder="https://openrouter.ai/api/v1/chat/completions" class="input-field">
+        </div>
+
+        <div id="ai-model-select-wrap" class="field-group">
+          <label class="field-label" for="ai-model-select">Модель</label>
+          <select id="ai-model-select" class="input-field"></select>
+        </div>
+
+        <div id="ai-model-custom-wrap" class="field-group hidden">
+          <label class="field-label" for="ai-model-custom">ID модели вручную</label>
+          <input id="ai-model-custom" type="text" placeholder="например: gemini-3.8-flash или openai/gpt-oss-120b" class="input-field">
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="ai-key">API-ключ</label>
+          <div class="key-row">
+            <input id="ai-key" type="password" placeholder="Вставьте API-ключ..." class="input-field flex-1">
+            <button type="button" id="btn-ai-key-eye" class="btn btn-secondary" title="Показать/скрыть ключ">👁</button>
+          </div>
+        </div>
+
+        <div class="btn-row-flex">
+          <button type="button" id="btn-ai-save-cfg" class="btn btn-accent flex-1">Сохранить</button>
+          <button type="button" id="btn-ai-test-cfg" class="btn btn-secondary">🔌 Проверить (Тест)</button>
+        </div>
+
+        <div id="ai-test-msg" class="status-box hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================
+       CUSTOM CONFIRM / PROMPT MODAL
+       ========================================= -->
+  <div id="dialog-backdrop" class="modal-backdrop hidden">
+    <div class="modal-box modal-xs">
+      <div class="modal-body">
+        <h4 id="dialog-title" class="panel-title"></h4>
+        <p id="dialog-desc" class="helper-text"></p>
+        <input id="dialog-input" type="text" class="input-field hidden">
+        <div class="dialog-actions">
+          <button type="button" id="dialog-cancel" class="btn btn-secondary">Отмена</button>
+          <button type="button" id="dialog-ok" class="btn btn-accent">Подтвердить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+</body>
+</html>
